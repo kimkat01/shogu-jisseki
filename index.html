@@ -19,6 +19,15 @@
   .step p{margin:0 0 8px;color:var(--sub);font-size:13px}
   input[type=file]{font-size:14px}
   .fname{font-size:13px;color:var(--ok);margin-top:4px}
+  .drop{display:block;border:2px dashed #b7c4d4;border-radius:10px;padding:16px;text-align:center;color:var(--sub);font-size:14px;background:#fafcfe;cursor:pointer;transition:.15s}
+  .drop:hover{border-color:var(--blue);background:#f1f6fc}
+  .drop.over{border-color:var(--blue);background:#e3eefa;color:var(--blue)}
+  .drop.done{border-style:solid;border-color:#9fd2b4;background:#f0f9f3;color:var(--ok)}
+  .drop input{display:none}
+  .drop .big{font-size:15px;font-weight:bold;display:block;margin-bottom:2px}
+  .stepbody{flex:1}
+  #pageOver{position:fixed;inset:0;background:rgba(29,95,168,.12);border:4px dashed var(--blue);display:none;align-items:center;justify-content:center;font-size:20px;font-weight:bold;color:var(--blue);pointer-events:none;z-index:9}
+  #pageOver.on{display:flex}
   button{font:inherit;border:0;border-radius:8px;padding:10px 22px;cursor:pointer}
   #run{background:var(--blue);color:#fff;font-weight:bold}
   #run:disabled{background:#9db3cc;cursor:default}
@@ -42,16 +51,17 @@
   <p>入力データ（職員1人1行）から実績報告書の様式へ自動で転記し、提出前のチェックをします。対応様式：つくば市版／国の標準様式（八潮市など）。ファイルはこのパソコンの中だけで処理し、どこにも送信しません。</p>
 </header>
 <main>
+  <p class="note" style="margin:0 0 10px">2つのファイルをまとめて画面にドラッグ＆ドロップすると、様式と入力データを自動で振り分けます。</p>
   <div class="card">
-    <div class="step"><div class="num">1</div><div>
+    <div class="step"><div class="num">1</div><div class="stepbody">
       <h2>様式（実績報告書の .xlsx）を選ぶ</h2>
       <p>市から届いた様式、または前年度に作ったファイル。様式の種類は自動で見分けます。職員ごとの入力欄はいったん空にしてから書き込みます。</p>
-      <input type="file" id="tmpl" accept=".xlsx"><div class="fname" id="tmplName"></div>
+      <label class="drop" id="dropTmpl"><input type="file" id="tmpl" accept=".xlsx"><span class="big" id="tmplName">ここにドラッグ＆ドロップ</span>またはクリックしてファイルを選ぶ</label>
     </div></div>
-    <div class="step"><div class="num">2</div><div>
+    <div class="step"><div class="num">2</div><div class="stepbody">
       <h2>入力データ（.xlsx）を選ぶ</h2>
       <p>「職員データ」「施設データ」シートのあるファイル。様式に合った型を選んでください（つくば用／国様式用）。今はサンプル（仮名）で試せます。</p>
-      <input type="file" id="inp" accept=".xlsx"><div class="fname" id="inpName"></div>
+      <label class="drop" id="dropInp"><input type="file" id="inp" accept=".xlsx"><span class="big" id="inpName">ここにドラッグ＆ドロップ</span>またはクリックしてファイルを選ぶ</label>
     </div></div>
     <div class="step" style="margin-bottom:0"><div class="num">3</div><div>
       <h2>転記してチェック</h2>
@@ -68,6 +78,7 @@
     <p class="note">※区分2・区分3は「改善額 ×（1＋法定福利費÷賃金総額）」で計算しています。法人内の拠出・受入は考慮していません。最終確認は、Excelで開いたあと様式6（まとめ）の○×で行ってください。</p>
   </div>
 </main>
+<div id="pageOver">ここにドロップ（様式と入力データを自動で振り分けます）</div>
 <footer>株式会社 潮止学事教育社 ／ 試作版</footer>
 
 <script>/*!
@@ -494,8 +505,37 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const $=id=>document.getElementById(id);
   let tmplFile=null, inpFile=null, url=null;
   const upd=()=>{$('run').disabled=!(tmplFile&&inpFile)};
-  $('tmpl').onchange=e=>{tmplFile=e.target.files[0]||null;$('tmplName').textContent=tmplFile?'✓ '+tmplFile.name:'';upd()};
-  $('inp').onchange=e=>{inpFile=e.target.files[0]||null;$('inpName').textContent=inpFile?'✓ '+inpFile.name:'';upd()};
+  const DEF='ここにドラッグ＆ドロップ';
+  const setTmpl=f=>{tmplFile=f||null;$('tmplName').textContent=f?'✓ '+f.name:DEF;$('dropTmpl').classList.toggle('done',!!f);upd()};
+  const setInp=f=>{inpFile=f||null;$('inpName').textContent=f?'✓ '+f.name:DEF;$('dropInp').classList.toggle('done',!!f);upd()};
+  $('tmpl').onchange=e=>setTmpl(e.target.files[0]);
+  $('inp').onchange=e=>setInp(e.target.files[0]);
+  const isXlsx=f=>/\.xlsx$/i.test(f.name);
+  // 入力データかどうか（「職員データ」シートがあるか）で見分ける
+  async function isInputFile(f){
+    try{const z=await JSZip.loadAsync(await f.arrayBuffer());const w=await z.file('xl/workbook.xml').async('string');return /name="職員データ"/.test(w);}catch(e){return false;}
+  }
+  function warn(msg){$('msgs').innerHTML=`<li class="lv-注意"><b>注意</b>　${esc(msg)}</li>`;$('summary').innerHTML='';$('resultCard').style.display='block';}
+  async function sortFiles(files){
+    files=Array.from(files);
+    const bad=files.filter(f=>!isXlsx(f));
+    if(bad.length){warn('Excelファイル（.xlsx）以外は使えません：'+bad.map(f=>f.name).join('、'));}
+    for(const f of files.filter(isXlsx)){ if(await isInputFile(f)) setInp(f); else setTmpl(f); }
+  }
+  // 各欄へのドロップ（中身を見て、違う欄に落としても正しい方に入れる）
+  for(const id of ['dropTmpl','dropInp']){
+    const el=$(id);
+    el.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();el.classList.add('over')});
+    el.addEventListener('dragleave',()=>el.classList.remove('over'));
+    el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');$('pageOver').classList.remove('on');dragDepth=0;sortFiles(e.dataTransfer.files)});
+  }
+  // 画面のどこにドロップしてもよい
+  let dragDepth=0;
+  const hasFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files');
+  window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;dragDepth++;$('pageOver').classList.add('on')});
+  window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('pageOver').classList.remove('on')});
+  window.addEventListener('dragover',e=>{if(hasFiles(e))e.preventDefault()});
+  window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$('pageOver').classList.remove('on');sortFiles(e.dataTransfer.files)});
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const yen=n=>Math.round(n).toLocaleString('ja-JP')+'円';
   $('run').onclick=async()=>{
