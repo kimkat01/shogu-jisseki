@@ -27,6 +27,9 @@
   td input[type=text] { width:100%; min-width:200px; }
   td button, th { white-space:nowrap; }
   td input[type=date] { width:150px; }
+  input.dt { width:150px; }
+  input.dt.bad { border-color:var(--red); background:#fff0f0; }
+  .dthint { display:block; font-size:12px; color:#555; min-height:16px; }
   .warn { color:var(--red); font-weight:bold; font-size:13px; text-align:left; }
   .note { color:#555; font-size:13px; }
   .drop { border:2px dashed #e0579a; border-radius:8px; padding:24px; text-align:center; background:#fde4ef; color:#a3195b; font-weight:bold; cursor:pointer; }
@@ -50,22 +53,22 @@
 
 <section id="setting">
   <h2>① 設定</h2>
-  <label>基準日（当年度4月1日）<br><input type="date" id="baseDate"></label>
+  <label>基準日（当年度4月1日）<br><input type="text" class="dt" placeholder="例：H25.4.1" id="baseDate"><span class="dthint" id="baseDateHint"></span></label>
   <label>現施設名<br><input type="text" id="curName" value="ふれあいしおどめ保育園" style="width:240px"></label>
   <label>定員<br><input type="text" id="teiin" value="90" style="width:70px"></label>
   <label>地域区分<br><input type="text" id="chiiki" value="15/100" style="width:90px"></label>
-  <label>開設年月日<br><input type="date" id="kaisetsu" value="2020-10-01"></label>
+  <label>開設年月日<br><input type="text" class="dt" placeholder="例：H25.4.1" id="kaisetsu" value="2020/10/1"><span class="dthint" id="kaisetsuHint"></span></label>
 </section>
 
 <section id="staff">
   <h2>② 職員と証明書</h2>
   <div class="flex">
     <label>職員名<br><input type="text" id="staffName" style="width:220px" placeholder="証明書から自動で入ります"></label>
-    <label>現施設の入職日<br><input type="date" id="hireDate"></label>
+    <label>現施設の入職日<br><input type="text" class="dt" placeholder="例：H25.4.1" id="hireDate"><span class="dthint" id="hireDateHint"></span></label>
     <label>職種<br><select id="jobType">
       <option>園長・施設長</option><option>副園長・教頭</option><option>保育教諭</option><option>教諭</option><option selected>保育士</option><option>保育補助者</option><option>子育て支援員</option><option>栄養士</option><option>調理員</option><option>保健師・看護師</option><option>事務職員</option><option>家庭的保育者</option><option>家庭的保育補助者</option><option>その他の職員</option>
     </select></label>
-    <label>その職種の資格取得年月日<br><input type="date" id="qualDate"></label>
+    <label>その職種の資格取得年月日<br><input type="text" class="dt" placeholder="例：H25.4.1" id="qualDate"><span class="dthint" id="qualDateHint"></span></label>
     <label>新規採用又は同一法人施設からの異動<br><select id="newType"><option value="">（なし）</option><option>新規採用</option><option>法人内異動</option></select></label>
   </div>
   <div class="drop" id="drop" style="margin-top:10px">
@@ -139,6 +142,34 @@ function wareki(ds){ const d=parseD(ds); if(!d) return null; let e,y; const t=d.
 function ym(m){ return Math.floor(m/12)+"年"+(m%12)+"月"; }
 function parseStated(t){ if(!t) return null; const m=/(\d+)\s*年\s*(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(m) return +m[1]*12+ +m[2]; const y=/(\d+)\s*年/.exec(t); const mo=/(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(y&&!mo) return +y[1]*12; if(mo&&!y) return +mo[1]; return null; }
 
+
+// ---------- 日付の直接入力（和暦・西暦どちらでも） ----------
+const ERA={"明治":1867,"M":1867,"大正":1911,"T":1911,"昭和":1925,"S":1925,"平成":1988,"H":1988,"令和":2018,"R":2018};
+function toISO(text){
+  if(!text) return "";
+  let t=String(text).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[．。・／－ー―]/g,m=>({"．":".","。":".","・":".","／":"/"}[m]||"-")).replace(/\s/g,"").replace(/[（(].*$/,"").toUpperCase();
+  let y,m,d,x;
+  if((x=/^(明治|大正|昭和|平成|令和|M|T|S|H|R)(元|\d{1,2})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/.exec(t))){ y=ERA[x[1]]+(x[2]==="元"?1:+x[2]); m=+x[3]; d=+x[4]; }
+  else if((x=/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/.exec(t))){ y=+x[1]; m=+x[2]; d=+x[3]; }
+  else if((x=/^(\d{4})(\d{2})(\d{2})$/.exec(t))){ y=+x[1]; m=+x[2]; d=+x[3]; }
+  else return null;
+  const dt=new Date(y,m-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d) return null;
+  return fmtD(dt);
+}
+function showD(iso){ const d=parseD(iso); return d? d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate() : ""; }
+function warekiLabel(iso){ const d=parseD(iso); if(!d) return ""; const t=d.getTime(); let e,y=d.getFullYear();
+  if(t>=new Date(2019,4,1).getTime()){e="令和";y-=2018;} else if(t>=new Date(1989,0,8).getTime()){e="平成";y-=1988;} else if(t>=new Date(1926,11,25).getTime()){e="昭和";y-=1925;} else {e="";}
+  return e? e+(y===1?"元":y)+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日" : ""; }
+function dv(id){ return toISO($(id).value)||""; }
+// 入力欄を確定したとき：西暦に整えて、下に和暦を表示
+function bindDt(el,hintEl){
+  const upd=()=>{ const v=el.value.trim(); if(!v){ el.classList.remove("bad"); if(hintEl) hintEl.textContent=""; return true; }
+    const iso=toISO(v); if(!iso){ el.classList.add("bad"); if(hintEl) hintEl.textContent="日付が読めません（例：H25.4.1、2013/4/1）"; return false; }
+    el.classList.remove("bad"); el.value=showD(iso); if(hintEl) hintEl.textContent=warekiLabel(iso); return true; };
+  el.addEventListener("change",upd); upd();
+}
+
 // ---------- AI読み取りの設定（VoiceMinutesと同じ中継を使う） ----------
 const PROXY_URL="https://voiceminutes-proxy.cryk0289.workers.dev/claude";
 const AI_MODEL="claude-sonnet-4-6";
@@ -187,12 +218,13 @@ let staffList=[]; // {name, a, i, warn, rows}
 const $=id=>document.getElementById(id);
 
 function fiscalApril1(){ const t=new Date(); const y=t.getMonth()>=3? t.getFullYear(): t.getFullYear()-1; return new Date(y,3,1); }
-$("baseDate").value=fmtD(fiscalApril1());
+$("baseDate").value=showD(fmtD(fiscalApril1()));
+["baseDate","kaisetsu","hireDate","qualDate"].forEach(id=>bindDt($(id),$(id+"Hint")));
 
 // 現施設の行は入職日から自動で作る
 function syncGenshisetsu(){
   rows=rows.filter(r=>r.kind!=="現施設");
-  const h=$("hireDate").value;
+  const h=dv("hireDate");
   if(h) rows.push({kind:"現施設",facility:$("curName").value,start:h,end:"",job:"",stated:"",use:true,note:""});
   render();
 }
@@ -202,22 +234,25 @@ $("baseDate").onchange=render;
 
 function evalRow(r,base){
   const s=parseD(r.start); let e, msgs=[];
+  if(String(r.start).startsWith("?")) msgs.push("開始日が読めません（例：H25.4.1）");
+  if(String(r.end).startsWith("?")) msgs.push("終了日が読めません（例：H28.3.31）");
   if(r.kind==="現施設"){
     e=base;
     if(s && base && s.getTime()===base.getTime()) return {m:0,msgs:["基準日採用のため0年0月"]};
     if(s && base && s>base) return {m:0,msgs:["基準日より後の入職"]};
   } else {
     e=parseD(r.end);
-    if(!e){ msgs.push("終了日未入力"); }
+    if(!e){ if(!String(r.end).startsWith("?")) msgs.push("終了日未入力"); }
     else if(base && e>base){ msgs.push("終了日が基準日より後（基準日までで計算）"); e=base; }
   }
-  if(!s) msgs.push("開始日未入力");
+  if(!s && !String(r.start).startsWith("?")) msgs.push("開始日未入力");
   if(s&&e&&s>e) msgs.push("開始＞終了");
   const m=r.use? monthsBetween(s,e):0;
   if(!r.use) msgs.push("合算対象外（除外）");
   const st=parseStated(r.stated);
   let statedMsg=false;
-  if(r.use && st!==null && st!==m){
+  const badDate=String(r.start).startsWith("?")||String(r.end).startsWith("?");
+  if(r.use && !badDate && st!==null && st!==m){
     statedMsg=true;
     const onlyM=/月/.test(r.stated) && !/年/.test(r.stated);
     if(onlyM && st*12===m) msgs.push("証明書の記載「"+r.stated.replace(/[\[\]【】［］()（）\s]|計/g,"")+"」は「"+st+"年」の書き間違いでは？（期間どおり "+ym(m)+" で計算しています）");
@@ -228,7 +263,7 @@ function evalRow(r,base){
 }
 
 function calc(){
-  const base=parseD($("baseDate").value);
+  const base=parseD(dv("baseDate"));
   const ev=rows.map(r=>evalRow(r,base));
   // 期間重複
   rows.forEach((r,i)=>{ rows.forEach((q,j)=>{ if(i<j && ev[i].s&&ev[i].e&&ev[j].s&&ev[j].e && r.use&&q.use && ev[i].s<=ev[j].e && ev[j].s<=ev[i].e){ ev[i].msgs.unshift("期間重複あり"); ev[j].msgs.unshift("期間重複あり"); } }); });
@@ -248,16 +283,17 @@ function render(){
     tr.innerHTML=
       `<td>${isCur?"現施設":`<select data-k="kind"><option ${r.kind==="他施設"?"selected":""}>他施設</option><option>現施設</option></select>`}</td>`+
       `<td><input type="text" data-k="facility" value="${esc(r.facility)}"></td>`+
-      `<td><input type="date" data-k="start" value="${esc(r.start)}" ${isCur?"disabled":""}></td>`+
-      `<td>${isCur?"（基準日）":`<input type="date" data-k="end" value="${esc(r.end)}">`}</td>`+
+      `<td><input type="text" class="dt" data-k="start" value="${esc(r.start.startsWith("?")?r.start.slice(1):showD(r.start))}" ${isCur?"disabled":""}><span class="dthint">${r.start.startsWith("?")?"日付が読めません":warekiLabel(r.start)}</span></td>`+
+      `<td>${isCur?"（基準日）":`<input type="text" class="dt" data-k="end" value="${esc(r.end.startsWith("?")?r.end.slice(1):showD(r.end))}"><span class="dthint">${r.end.startsWith("?")?"日付が読めません":warekiLabel(r.end)}</span>`}</td>`+
       `<td><input type="text" data-k="job" value="${esc(r.job)}" style="width:90px;min-width:90px"></td>`+
       `<td><input type="text" data-k="stated" value="${esc(r.stated)}" style="width:90px;min-width:90px"></td>`+
       `<td><input type="checkbox" data-k="use" ${r.use?"checked":""}></td>`+
       `<td><b>${ym(ev[i].m)}</b></td>`+
       `<td class="warn">${ev[i].msgs.map(esc).join("<br>")}</td>`+
       `<td>${isCur?"":`<button class="del" data-del="${i}">削除</button>`}</td>`;
+    tr.querySelectorAll("input.dt").forEach(el=>{ if(el.nextElementSibling && el.nextElementSibling.textContent==="日付が読めません") el.classList.add("bad"); });
     tr.querySelectorAll("[data-k]").forEach(el=>{
-      el.onchange=()=>{ const k=el.dataset.k; r[k]= el.type==="checkbox"? el.checked : el.value; if(k==="start"||k==="end"||k==="stated") r.note=""; if(k==="kind" && r.kind==="現施設"){ $("hireDate").value=r.start; syncGenshisetsu(); return; } render(); };
+      el.onchange=()=>{ const k=el.dataset.k; if(k==="start"||k==="end"){ const v=el.value.trim(); r[k]= !v? "" : (toISO(v)||("?"+v)); } else r[k]= el.type==="checkbox"? el.checked : el.value; if(k==="start"||k==="end"||k==="stated") r.note=""; if(k==="kind" && r.kind==="現施設"){ $("hireDate").value=showD(r.start); $("hireDate").dispatchEvent(new Event("change")); return; return; } render(); };
     });
     const d=tr.querySelector("[data-del]"); if(d) d.onclick=()=>{ rows.splice(i,1); render(); };
     tb.appendChild(tr);
@@ -328,11 +364,11 @@ $("addStaff").onclick=()=>{
   const warns=[...new Set(ev.flatMap(x=>x.msgs).filter(m=>/重複|未入力|開始＞終了|違う|自信/.test(m)).map(m=>m.replace(/（.*?）/,"")))];
   const detail=rows.map((r,i)=>({...r, m:ev[i].m, msgs:ev[i].msgs.join(" / ")}));
   const ex=staffList.findIndex(s=>s.name===name);
-  const item={name,a,i:b,warn:warns.join("、"),rows:detail,job:$("jobType").value,qual:$("qualDate").value,newType:$("newType").value};
+  const item={name,a,i:b,warn:warns.join("、"),rows:detail,job:$("jobType").value,qual:dv("qualDate"),newType:$("newType").value};
   if(ex>=0){ if(!confirm(name+" さんは一覧にあります。上書きしますか？")) return; staffList[ex]=item; } else staffList.push(item);
   renderList();
 };
-$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("qualDate").value=""; $("newType").value=""; $("jobType").value="保育士"; $("status").textContent=""; render(); };
+$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("qualDate").value=""; ["hireDate","qualDate"].forEach(id=>{$(id).classList.remove("bad"); $(id+"Hint").textContent="";}); $("newType").value=""; $("jobType").value="保育士"; $("status").textContent=""; render(); };
 
 function renderList(){
   const tb=$("listBody"); tb.innerHTML="";
@@ -351,9 +387,9 @@ $("exportXlsx").onclick=async()=>{
   const FONT={name:"ＭＳ ゴシック",size:12}, B={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
   const HEAD={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
   const wb=new ExcelJS.Workbook();
-  const base=$("baseDate").value;
+  const base=dv("baseDate");
   const s1=wb.addWorksheet("様式1転記用");
-  const bw=wareki(base), kw=wareki($("kaisetsu").value);
+  const bw=wareki(base), kw=wareki(dv("kaisetsu"));
   const YEL={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFFF99"}}, BLU={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7DEE8"}}, GRN={type:"pattern",pattern:"solid",fgColor:{argb:"FF99FF99"}};
   s1.getCell("A1").value="（２）職員１人当たりの平均経験年数の算定";
   s1.getCell("A2").value="基準日："+(bw? bw.y+"."+bw.m+"."+bw.d : base)+"　現施設："+$("curName").value+"　※色の付いた欄を【様式1】の同じ欄へ転記（合計は様式1では自動計算）";
