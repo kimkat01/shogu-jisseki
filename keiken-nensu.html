@@ -48,6 +48,9 @@
   .box b { font-size:22px; color:var(--blue); }
   .box.total b { color:#000; }
   .status { margin-top:8px; font-size:14px; }
+  .savebox { margin-top:10px; padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:var(--gray); font-size:14px; }
+  .savebox.linked { background:#e9f7ee; }
+  .savebox.err { background:#fff0f0; color:var(--red); font-weight:bold; }
   .prog { display:none; margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   .prog.on { display:block; }
   .prog-top { display:flex; align-items:center; gap:10px; font-size:14px; }
@@ -128,8 +131,11 @@
     <tbody id="listBody"></tbody>
   </table>
   <div class="flex" style="margin-top:12px">
-    <button id="exportXlsx">Excelで保存</button>
+    <button id="exportXlsx">保存先を選んでExcelを作る</button>
+    <button class="sub" id="openXlsx">前に作ったExcelを開いて続きから</button>
+    <input type="file" id="openXlsxInput" accept=".xlsx" hidden>
   </div>
+  <div class="savebox" id="saveInfo">まだ保存していません。</div>
   <details style="margin-top:12px">
     <summary>計算のきまり</summary>
     <ul class="note">
@@ -406,9 +412,10 @@ $("addStaff").onclick=()=>{
   const ex=staffList.findIndex(s=>s.name===name);
   const item={name,a,i:b,warn:warns.join("、"),rows:detail,job:$("jobType").value,qual:dv("qualDate"),newType:$("newType").value};
   if(ex>=0){ if(!confirm(name+" さんは一覧にあります。上書きしますか？")) return; staffList[ex]=item; } else staffList.push(item);
-  renderList();
+  renderList(); autoSave(); justAdded=true;
 };
-$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("qualDate").value=""; ["hireDate","qualDate"].forEach(id=>{$(id).classList.remove("bad"); $(id+"Hint").textContent="";}); $("newType").value=""; $("jobType").value="保育士"; $("status").textContent=""; render(); };
+let justAdded=false;
+$("clearStaff").onclick=()=>{ if(rows.length && !justAdded && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("qualDate").value=""; ["hireDate","qualDate"].forEach(id=>{$(id).classList.remove("bad"); $(id+"Hint").textContent="";}); $("newType").value=""; $("jobType").value="保育士"; $("status").textContent=""; justAdded=false; render(); };
 
 function renderList(){
   const tb=$("listBody"); tb.innerHTML="";
@@ -416,7 +423,7 @@ function renderList(){
     const t=s.a+s.i, tr=document.createElement("tr");
     const ay=Math.floor(s.a/12), am=s.a%12, iy=Math.floor(s.i/12), im=s.i%12, q=wareki(s.qual);
     tr.innerHTML=`<td>${k+1}</td><td>${esc(s.name)}</td><td>${esc(s.job)}</td><td>${ay}</td><td>${am}</td><td>${iy}</td><td>${im}</td><td><b>${ay+iy}</b></td><td><b>${am+im}</b></td><td>${q?q.y:""}</td><td>${q?q.m:""}</td><td>${q?q.d:""}</td><td>${esc(s.newType)}</td><td><button class="del">削除</button></td>`;
-    tr.querySelector("button").onclick=()=>{ staffList.splice(k,1); renderList(); };
+    tr.querySelector("button").onclick=()=>{ if(!confirm(s.name+" さんを一覧から削除しますか？")) return; staffList.splice(k,1); renderList(); autoSave(); };
     tb.appendChild(tr);
   });
 }
@@ -428,15 +435,70 @@ function loadScript(url){ return new Promise((ok,ng)=>{ const sc=document.create
 async function ensureExcelJS(){ if(window.ExcelJS) return; for(const u of EXCELJS_URLS){ try{ await loadScript(u); if(window.ExcelJS) return; }catch(e){} } throw new Error("Excelを作る部品を読み込めませんでした（インターネット接続か、職場のネットワーク制限を確認してください）"); }
 ensureExcelJS().catch(()=>{}); // ページを開いたときに先に読み込んでおく
 
+// ---------- 保存先の選択と、書き足し（自動上書き） ----------
+let fileHandle=null;            // 選んだ保存先（Chrome・Edgeのみ）
+const canPick = "showSaveFilePicker" in window;
+const XTYPE={description:"Excelファイル",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}};
+function setInfo(msg,cls){ const el=$("saveInfo"); el.className="savebox"+(cls?" "+cls:""); el.textContent=msg; }
+function nowStr(){ const d=new Date(); return d.getHours()+":"+String(d.getMinutes()).padStart(2,"0"); }
+async function writeToHandle(){
+  const buf=await buildXlsx();
+  const w=await fileHandle.createWritable(); await w.write(buf); await w.close();
+  setInfo("保存先："+fileHandle.name+"　（"+staffList.length+"人・"+nowStr()+" 保存）　職員を一覧に入れると、このファイルに自動で書き足します。","linked");
+}
+async function autoSave(){
+  if(!fileHandle) return;
+  try{ await ensureExcelJS(); await writeToHandle(); }
+  catch(e){ setInfo("自動保存できませんでした："+(/lock|busy|modif|in use|NoModification|InvalidState/i.test(e.name+e.message)?"そのExcelを開いたままだと書き込めません。Excelを閉じてから、もう一度「保存先を選んでExcelを作る」を押してください。":e.message),"err"); }
+}
 $("exportXlsx").onclick=async()=>{
   if(!staffList.length){ alert("④の一覧に職員が入っていません。③の下の「この職員を一覧に入れる」を押してから保存してください。"); return; }
   const btn=$("exportXlsx"), label=btn.textContent;
   btn.disabled=true; btn.textContent="Excelを作成中…";
-  try{ await ensureExcelJS(); await exportXlsx(); }
-  catch(e){ alert("Excelの保存に失敗しました。\n"+e.message); }
+  try{
+    await ensureExcelJS();
+    if(canPick){
+      try{ fileHandle=await window.showSaveFilePicker({suggestedName:defaultName(),types:[XTYPE]}); }
+      catch(e){ if(e.name==="AbortError") return; throw e; }
+      await writeToHandle();
+    } else {
+      const buf=await buildXlsx(); downloadBuf(buf,defaultName());
+      setInfo("ダウンロードフォルダに保存しました（このブラウザでは保存先を選べません。Chrome か Edge なら選べます）。");
+    }
+  }catch(e){ alert("Excelの保存に失敗しました。\n"+(/lock|busy|NoModification|InvalidState/i.test(e.name+e.message)?"同じ名前のExcelが開いたままです。Excelを閉じてからやり直してください。":e.message)); }
   finally{ btn.disabled=false; btn.textContent=label; }
 };
-async function exportXlsx(){
+function defaultName(){ const w=wareki(dv("baseDate")); return "経験年数_"+(w? w.y.replace(/^R/,"R")+"年度" : "一覧")+"_"+($("curName").value||"")+".xlsx"; }
+function downloadBuf(buf,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); }
+
+// 前に作ったExcelを開いて、一覧を復元（以後そのファイルに書き足す）
+$("openXlsx").onclick=async()=>{
+  try{
+    await ensureExcelJS();
+    if("showOpenFilePicker" in window){
+      let h; try{ [h]=await window.showOpenFilePicker({types:[XTYPE]}); }catch(e){ if(e.name==="AbortError") return; throw e; }
+      const perm=await h.requestPermission({mode:"readwrite"});
+      await restoreFrom(await (await h.getFile()).arrayBuffer());
+      fileHandle= perm==="granted"? h : null;
+      setInfo(fileHandle? "保存先："+h.name+"　（"+staffList.length+"人を読み込みました）　職員を一覧に入れると、このファイルに自動で書き足します。" : "読み込みました（書き込みが許可されなかったため、保存は「保存先を選んでExcelを作る」から行ってください）。", fileHandle?"linked":"");
+    } else { $("openXlsxInput").click(); }
+  }catch(e){ alert("Excelを開けませんでした。\n"+e.message); }
+};
+$("openXlsxInput").onchange=async()=>{ const f=$("openXlsxInput").files[0]; $("openXlsxInput").value=""; if(!f) return;
+  try{ await restoreFrom(await f.arrayBuffer()); setInfo(staffList.length+"人を読み込みました。保存すると新しいファイルとしてダウンロードされます。"); }catch(e){ alert("Excelを開けませんでした。\n"+e.message); } };
+async function restoreFrom(buf){
+  const wb=new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+  const ws=wb.getWorksheet("data");
+  if(!ws) throw new Error("このツールで作ったExcelではないようです（読み込み用のデータがありません）。");
+  let txt=""; ws.getColumn(1).eachCell((c)=>{ txt+=String(c.value||""); });
+  const d=JSON.parse(txt);
+  if(staffList.length && !confirm("今の一覧（"+staffList.length+"人）を、Excelの内容（"+d.staff.length+"人）に置き換えますか？")) throw new Error("取り消しました");
+  staffList=d.staff||[];
+  if(d.settings){ const st=d.settings; if(st.base){$("baseDate").value=showD(st.base); $("baseDate").dispatchEvent(new Event("change"));} ["curName","teiin","chiiki"].forEach(k=>{ if(st[k]!=null) $(k).value=st[k]; }); if(st.kaisetsu){ $("kaisetsu").value=showD(st.kaisetsu); $("kaisetsu").dispatchEvent(new Event("change")); } }
+  renderList();
+}
+
+async function buildXlsx(){
   const FONT={name:"ＭＳ ゴシック",size:12}, B={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
   const HEAD={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
   const wb=new ExcelJS.Workbook();
@@ -487,10 +549,11 @@ async function exportXlsx(){
   })));
   s1.getCell("A1").font={...FONT,size:14};
   s2.getColumn(1).width=16;
-  const buf=await wb.xlsx.writeBuffer();
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-  a.download="経験年数_"+base+".xlsx"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000);
+  // 続きから読み込むためのデータ（非表示シート）
+  const ds=wb.addWorksheet("data",{state:"veryHidden"});
+  const json=JSON.stringify({v:1,settings:{base:dv("baseDate"),curName:$("curName").value,teiin:$("teiin").value,chiiki:$("chiiki").value,kaisetsu:dv("kaisetsu")},staff:staffList});
+  for(let i=0,r=1;i<json.length;i+=30000,r++) ds.getCell(r,1).value=json.slice(i,i+30000);
+  return await wb.xlsx.writeBuffer();
 }
 
 render();
