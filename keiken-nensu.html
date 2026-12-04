@@ -15,7 +15,9 @@
   main { max-width:1200px; margin:0 auto; padding:16px; }
   section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
   h2 { font-size:17px; margin:0 0 12px; color:var(--blue); }
-  label { display:inline-block; margin:4px 12px 4px 0; }
+  label { display:inline-flex; flex-direction:column; align-items:flex-start; vertical-align:top; margin:4px 12px 4px 0; }
+  label > input, label > select { margin-top:2px; height:32px; }
+  .flex { align-items:flex-start !important; }
   input[type=text], input[type=date], input[type=password], input[type=url], select { font-size:15px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
   button { font-size:15px; padding:8px 14px; border-radius:6px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
   button.sub { background:#fff; color:var(--blue); }
