@@ -6,7 +6,7 @@
 <title>経験年数 読み取り・計算ツール</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
-  :root { --blue:#1f5fbf; --blue-l:#e8f0fb; --red:#c00000; --gray:#f4f5f7; --line:#d0d5dd; }
+  :root { --blue:#1f5fbf; --blue-l:#e8f0fb; --red:#c00000; --gray:#f4f5f7; --line:#000000; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif; font-size:15px; color:#222; background:#fafbfc; }
   header { background:var(--blue); color:#fff; padding:14px 20px; }
@@ -29,8 +29,8 @@
   td input[type=date] { width:150px; }
   .warn { color:var(--red); font-weight:bold; font-size:13px; text-align:left; }
   .note { color:#555; font-size:13px; }
-  .drop { border:2px dashed var(--blue); border-radius:8px; padding:24px; text-align:center; background:var(--blue-l); cursor:pointer; }
-  .drop.over { background:#d4e3f8; }
+  .drop { border:2px dashed #e0579a; border-radius:8px; padding:24px; text-align:center; background:#fde4ef; color:#a3195b; font-weight:bold; cursor:pointer; }
+  .drop.over { background:#f9c6dd; }
   .result { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
   .box { border:1px solid var(--line); border-radius:8px; padding:10px 16px; min-width:180px; background:var(--gray); }
   .box b { font-size:22px; color:var(--blue); }
