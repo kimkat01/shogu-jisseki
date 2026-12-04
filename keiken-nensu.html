@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>経験年数 読み取り・計算ツール</title>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
   :root { --blue:#1f5fbf; --blue-l:#e8f0fb; --red:#c00000; --gray:#f4f5f7; --line:#000000; }
   * { box-sizing:border-box; }
@@ -423,8 +422,21 @@ function renderList(){
 }
 
 // ---------- Excel出力（MSゴシック 12pt） ----------
+// Excel部品（ExcelJS）を必要なときに読み込む。1か所がだめなら別の場所から
+const EXCELJS_URLS=["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js","https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js","https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"];
+function loadScript(url){ return new Promise((ok,ng)=>{ const sc=document.createElement("script"); sc.src=url; sc.onload=ok; sc.onerror=()=>{ sc.remove(); ng(new Error(url)); }; document.head.appendChild(sc); }); }
+async function ensureExcelJS(){ if(window.ExcelJS) return; for(const u of EXCELJS_URLS){ try{ await loadScript(u); if(window.ExcelJS) return; }catch(e){} } throw new Error("Excelを作る部品を読み込めませんでした（インターネット接続か、職場のネットワーク制限を確認してください）"); }
+ensureExcelJS().catch(()=>{}); // ページを開いたときに先に読み込んでおく
+
 $("exportXlsx").onclick=async()=>{
-  if(!staffList.length){ alert("一覧に職員がいません"); return; }
+  if(!staffList.length){ alert("④の一覧に職員が入っていません。③の下の「この職員を一覧に入れる」を押してから保存してください。"); return; }
+  const btn=$("exportXlsx"), label=btn.textContent;
+  btn.disabled=true; btn.textContent="Excelを作成中…";
+  try{ await ensureExcelJS(); await exportXlsx(); }
+  catch(e){ alert("Excelの保存に失敗しました。\n"+e.message); }
+  finally{ btn.disabled=false; btn.textContent=label; }
+};
+async function exportXlsx(){
   const FONT={name:"ＭＳ ゴシック",size:12}, B={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
   const HEAD={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
   const wb=new ExcelJS.Workbook();
@@ -478,8 +490,8 @@ $("exportXlsx").onclick=async()=>{
   const buf=await wb.xlsx.writeBuffer();
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-  a.download="経験年数_"+base+".xlsx"; a.click();
-};
+  a.download="経験年数_"+base+".xlsx"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000);
+}
 
 render();
 </script>
