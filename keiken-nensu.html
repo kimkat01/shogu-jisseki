@@ -43,6 +43,13 @@
   .box b { font-size:22px; color:var(--blue); }
   .box.total b { color:#000; }
   .status { margin-top:8px; font-size:14px; }
+  .prog { display:none; margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .prog.on { display:block; }
+  .prog-top { display:flex; align-items:center; gap:10px; font-size:14px; }
+  .spin { width:20px; height:20px; border:3px solid #f6c3da; border-top-color:#e0579a; border-radius:50%; animation:spin .8s linear infinite; flex:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .bar { height:12px; background:#fde4ef; border:1px solid #000; border-radius:6px; overflow:hidden; margin-top:8px; }
+  .bar > div { height:100%; width:0; background:#e0579a; transition:width .4s linear; }
   .row-genshisetsu td { background:#fffbe6; }
   details summary { cursor:pointer; color:var(--blue); }
   .flex { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
@@ -78,6 +85,10 @@
   <div class="drop" id="drop" style="margin-top:10px">
     ここに前歴証明書（PDF・JPG・PNG）をドラッグ、またはクリックして選ぶ（複数可）
     <input type="file" id="fileInput" accept="application/pdf,image/jpeg,image/png" multiple hidden>
+  </div>
+  <div class="prog" id="prog">
+    <div class="prog-top"><div class="spin"></div><div id="progText">読み取り中…</div></div>
+    <div class="bar"><div id="progBar"></div></div>
   </div>
   <div class="status" id="status"></div>
 </section>
@@ -322,9 +333,28 @@ fi.onchange=()=>{ handleFiles(fi.files); fi.value=""; };
 
 function toBase64(file){ return new Promise((ok,ng)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=ng; r.readAsDataURL(file); }); }
 
+
+// ---------- 読み取り中の表示（クルクル＋バー＋残り時間の目安） ----------
+const EST_SEC=25; // 1ファイルあたりの目安（秒）
+let progTimer=null;
+function progStart(name,idx,total){
+  const t0=Date.now(); $("prog").classList.add("on");
+  const tick=()=>{
+    const sec=(Date.now()-t0)/1000;
+    const done=(idx+Math.min(sec/EST_SEC,0.95))/total;          // 目安時間を過ぎても95%で待つ
+    $("progBar").style.width=Math.round(done*100)+"%";
+    const remain=Math.max(0,Math.round(EST_SEC-sec))+(total-idx-1)*EST_SEC;
+    $("progText").textContent=`「${name}」を読み取り中（${idx+1}／${total}件目）　経過 ${Math.floor(sec)}秒　`+(sec<EST_SEC? `残り 約${remain}秒` : `もう少しお待ちください…`);
+  };
+  tick(); clearInterval(progTimer); progTimer=setInterval(tick,500);
+}
+function progEnd(){ clearInterval(progTimer); $("progBar").style.width="100%"; setTimeout(()=>{ $("prog").classList.remove("on"); $("progBar").style.width="0"; },600); }
+
 async function handleFiles(files){
-  for(const f of files){
-    $("status").textContent=`「${f.name}」を読み取り中…（10〜30秒ほどかかります）`;
+  const list=[...files];
+  for(const [idx,f] of list.entries()){
+    $("status").textContent="";
+    progStart(f.name,idx,list.length);
     try{
       const data=await toBase64(f);
       const isPdf=f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf");
@@ -341,6 +371,7 @@ async function handleFiles(files){
       $("status").innerHTML=`<span class="warn">「${esc(f.name)}」の読み取りに失敗：${esc(e.message)}</span>`;
     }
   }
+  progEnd();
 }
 
 function addFromResult(res,fname){
