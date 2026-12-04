@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>経験年数 読み取り・計算ツール</title>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+  :root { --blue:#1f5fbf; --blue-l:#e8f0fb; --red:#c00000; --gray:#f4f5f7; --line:#d0d5dd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif; font-size:15px; color:#222; background:#fafbfc; }
+  header { background:var(--blue); color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.9; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:17px; margin:0 0 12px; color:var(--blue); }
+  label { display:inline-block; margin:4px 12px 4px 0; }
+  input[type=text], input[type=date], input[type=password], input[type=url] { font-size:15px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
+  button { font-size:15px; padding:8px 14px; border-radius:6px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
+  button.sub { background:#fff; color:var(--blue); }
+  button.del { background:#fff; color:var(--red); border-color:var(--red); padding:4px 8px; font-size:13px; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { border-collapse:collapse; width:100%; margin-top:8px; }
+  th, td { border:1px solid var(--line); padding:6px; text-align:center; vertical-align:middle; }
+  th { background:var(--blue-l); font-weight:bold; font-size:14px; }
+  td input[type=text] { width:100%; min-width:200px; }
+  td button, th { white-space:nowrap; }
+  td input[type=date] { width:150px; }
+  .warn { color:var(--red); font-weight:bold; font-size:13px; text-align:left; }
+  .note { color:#555; font-size:13px; }
+  .drop { border:2px dashed var(--blue); border-radius:8px; padding:24px; text-align:center; background:var(--blue-l); cursor:pointer; }
+  .drop.over { background:#d4e3f8; }
+  .result { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+  .box { border:1px solid var(--line); border-radius:8px; padding:10px 16px; min-width:180px; background:var(--gray); }
+  .box b { font-size:22px; color:var(--blue); }
+  .box.total b { color:#000; }
+  .status { margin-top:8px; font-size:14px; }
+  .row-genshisetsu td { background:#fffbe6; }
+  details summary { cursor:pointer; color:var(--blue); }
+  .flex { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>経験年数 読み取り・計算ツール</h1>
+  <p>前歴証明書（PDF・画像）から在籍期間を読み取り、処遇改善等加算【様式1】の「ア・イ」を計算します</p>
+</header>
+<main>
+
+<section id="setting">
+  <h2>① 設定</h2>
+  <label>基準日（当年度4月1日）<br><input type="date" id="baseDate"></label>
+  <label>現施設名<br><input type="text" id="curName" value="ふれあいしおどめ保育園" style="width:240px"></label>
+</section>
+
+<section id="staff">
+  <h2>② 職員と証明書</h2>
+  <div class="flex">
+    <label>職員名<br><input type="text" id="staffName" style="width:220px" placeholder="証明書から自動で入ります"></label>
+    <label>現施設の入職日<br><input type="date" id="hireDate"></label>
+  </div>
+  <div class="drop" id="drop" style="margin-top:10px">
+    ここに前歴証明書（PDF・JPG・PNG）をドラッグ、またはクリックして選ぶ（複数可）
+    <input type="file" id="fileInput" accept="application/pdf,image/jpeg,image/png" multiple hidden>
+  </div>
+  <div class="status" id="status"></div>
+</section>
+
+<section id="periods">
+  <h2>③ 読み取った期間（確認・修正してください）</h2>
+  <div class="note">黄色の行は現施設です（終了日＝基準日で自動計算）。読み取りが違う場合は直接直してください。合算できない施設はチェックを外します。</div>
+  <table>
+    <thead><tr>
+      <th>区分</th><th>施設名</th><th>開始日</th><th>終了日</th><th>職種</th><th>証明書の<br>記載合計</th><th>合算<br>対象</th><th>経験年月</th><th>確認</th><th></th>
+    </tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="flex" style="margin-top:8px">
+    <button class="sub" id="addRow">＋ 期間を手で追加</button>
+  </div>
+  <div class="result" id="result"></div>
+  <div class="flex" style="margin-top:12px">
+    <button id="addStaff">この職員を一覧に入れる</button>
+    <button class="sub" id="clearStaff">入力をクリア（次の職員へ）</button>
+  </div>
+</section>
+
+<section id="list">
+  <h2>④ 職員一覧（【様式1】転記用）</h2>
+  <table>
+    <thead>
+      <tr><th rowspan="2">No</th><th rowspan="2">氏名</th><th colspan="2">ア 現施設</th><th colspan="2">イ その他の施設</th><th colspan="2">合計</th><th rowspan="2">注意</th><th rowspan="2"></th></tr>
+      <tr><th>年</th><th>月</th><th>年</th><th>月</th><th>年</th><th>月</th></tr>
+    </thead>
+    <tbody id="listBody"></tbody>
+  </table>
+  <div class="flex" style="margin-top:12px">
+    <button id="exportXlsx">Excelで保存</button>
+  </div>
+  <details style="margin-top:12px">
+    <summary>計算のきまり</summary>
+    <ul class="note">
+      <li>年月単位で数え、1か月に満たない残りの日数は1月に切り上げる（施設ごとに切り上げてから合算）。</li>
+      <li>現施設は基準日（4月1日）当日まで数える（例：R7.4.1採用 → R8.4.1時点で1年1月）。</li>
+      <li>基準日に採用された人は0年0月。</li>
+      <li>在籍期間が重なっている場合も両方数え、「期間重複あり」と表示します（数えてよいかは市・園の判断に合わせてください）。</li>
+      <li>出典：茨城県 処遇改善等加算 記入要領15〜16ページ。合算できる施設は国通知「施設型給付費等に係る処遇改善等加算について」第4の2。</li>
+    </ul>
+  </details>
+</section>
+
+</main>
+<script>
+// ---------- 日付・月数の計算（記入要領のきまり） ----------
+function parseD(s){ if(!s) return null; const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m? new Date(+m[1],+m[2]-1,+m[3]) : null; }
+function fmtD(d){ return d? d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0") : ""; }
+function addDays(d,n){ return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); }
+function addMonths(d,n){ const y=d.getFullYear(), m=d.getMonth()+n; const last=new Date(y,m+1,0).getDate(); return new Date(y,m,Math.min(d.getDate(),last)); }
+// s〜e（両端含む）を月数に。満了月数＋端数日があれば1月切り上げ
+function monthsBetween(s,e){
+  if(!s||!e||s>e) return 0;
+  const e1=addDays(e,1);
+  let n=(e1.getFullYear()-s.getFullYear())*12+e1.getMonth()-s.getMonth();
+  if(addMonths(s,n)>e1) n--;
+  if(addMonths(s,n)<=e) n++;
+  return n;
+}
+function ym(m){ return Math.floor(m/12)+"年"+(m%12)+"月"; }
+function parseStated(t){ if(!t) return null; const m=/(\d+)\s*年\s*(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(m) return +m[1]*12+ +m[2]; const y=/(\d+)\s*年/.exec(t); const mo=/(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(y&&!mo) return +y[1]*12; if(mo&&!y) return +mo[1]; return null; }
+
+// ---------- AI読み取りの設定（VoiceMinutesと同じ中継を使う） ----------
+const PROXY_URL="https://voiceminutes-proxy.cryk0289.workers.dev/claude";
+const AI_MODEL="claude-sonnet-4-6";
+const AI_SYSTEM=`あなたは保育園の事務担当者を補助するアシスタントです。
+渡された書類は、職員の「前歴証明書」「職歴証明書」「在籍期間証明書」などです。
+書かれている内容を正確に読み取り、指定のJSONだけを返してください。説明文やコードブロックは付けないこと。`;
+const AI_PROMPT=`この書類から、在籍していた期間をすべて読み取ってください。
+
+【ルール】
+- 1つのファイルに複数の証明書（複数ページ）があれば、すべて読み取る。
+- 期間は施設（園）ごとに1件。同じ会社でも園が違えば別の件にする。
+- 在籍期間証明書のように「入社年月日」「退社年月日」「配属先」の形なら、配属先を施設名、入社日を開始日、退社日を終了日にする。
+- 和暦は西暦に直す（昭和n年=1925+n、平成n年=1988+n、令和n年=2018+n。元年=1）。日付は YYYY-MM-DD。
+- 手書きで読みにくい箇所は、いちばん可能性が高い読みを入れ、notes に「読み取りに自信なし」と書く。
+- 書類に書かれた合計（【計3年0月】など）は stated_total にそのまま文字で入れる（なければ null）。期間と合わない、誤記と思われる場合も、直さずにそのまま入れて notes に書く。
+- 推測で期間を作らない。読めない日付は null。
+
+【返すJSON】
+{
+  "name": "氏名（旧姓があれば括弧で）",
+  "birth_date": "YYYY-MM-DD または null",
+  "documents": [
+    {
+      "issuer": "証明した会社・法人名",
+      "issue_date": "YYYY-MM-DD または null",
+      "periods": [
+        {
+          "facility": "施設名",
+          "start": "YYYY-MM-DD または null",
+          "end": "YYYY-MM-DD または null",
+          "job": "職種",
+          "employment": "常勤/非常勤など（書いてあれば）",
+          "stated_total": "書類記載の合計 または null",
+          "notes": "気になる点（なければ空文字）"
+        }
+      ]
+    }
+  ],
+  "warnings": ["書類全体で気になる点（短時間勤務の除外の注記がある、など）"]
+}`;
+function parseJsonText(text){ let t=String(text||"").trim().replace(/^```(?:json)?\s*/i,"").replace(/```\s*$/,""); const a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<0) throw new Error("読み取り結果を整理できませんでした"); return JSON.parse(t.slice(a,b+1)); }
+
+// ---------- 状態 ----------
+let rows=[];      // {kind:'他施設'|'現施設', facility, start, end, job, stated, use:true, note}
+let staffList=[]; // {name, a, i, warn, rows}
+const $=id=>document.getElementById(id);
+
+function fiscalApril1(){ const t=new Date(); const y=t.getMonth()>=3? t.getFullYear(): t.getFullYear()-1; return new Date(y,3,1); }
+$("baseDate").value=fmtD(fiscalApril1());
+
+// 現施設の行は入職日から自動で作る
+function syncGenshisetsu(){
+  rows=rows.filter(r=>r.kind!=="現施設");
+  const h=$("hireDate").value;
+  if(h) rows.push({kind:"現施設",facility:$("curName").value,start:h,end:"",job:"",stated:"",use:true,note:""});
+  render();
+}
+$("hireDate").onchange=syncGenshisetsu;
+$("curName").onchange=syncGenshisetsu;
+$("baseDate").onchange=render;
+
+function evalRow(r,base){
+  const s=parseD(r.start); let e, msgs=[];
+  if(r.kind==="現施設"){
+    e=base;
+    if(s && base && s.getTime()===base.getTime()) return {m:0,msgs:["基準日採用のため0年0月"]};
+    if(s && base && s>base) return {m:0,msgs:["基準日より後の入職"]};
+  } else {
+    e=parseD(r.end);
+    if(!e){ msgs.push("終了日未入力"); }
+    else if(base && e>base){ msgs.push("終了日が基準日より後（基準日までで計算）"); e=base; }
+  }
+  if(!s) msgs.push("開始日未入力");
+  if(s&&e&&s>e) msgs.push("開始＞終了");
+  const m=r.use? monthsBetween(s,e):0;
+  if(!r.use) msgs.push("合算対象外（除外）");
+  const st=parseStated(r.stated);
+  if(r.use && st!==null && st!==m) msgs.push("証明書の記載（"+r.stated+"）と違う");
+  if(r.note) msgs.push(r.note);
+  return {m,msgs,s,e};
+}
+
+function calc(){
+  const base=parseD($("baseDate").value);
+  const ev=rows.map(r=>evalRow(r,base));
+  // 期間重複
+  rows.forEach((r,i)=>{ rows.forEach((q,j)=>{ if(i<j && ev[i].s&&ev[i].e&&ev[j].s&&ev[j].e && r.use&&q.use && ev[i].s<=ev[j].e && ev[j].s<=ev[i].e){ ev[i].msgs.unshift("期間重複あり"); ev[j].msgs.unshift("期間重複あり"); } }); });
+  let a=0,b=0; rows.forEach((r,i)=>{ if(r.kind==="現施設") a+=ev[i].m; else b+=ev[i].m; });
+  return {ev,a,b};
+}
+
+function esc(s){ return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function render(){
+  const {ev,a,b}=calc();
+  const tb=$("tbody"); tb.innerHTML="";
+  rows.forEach((r,i)=>{
+    const tr=document.createElement("tr");
+    if(r.kind==="現施設") tr.className="row-genshisetsu";
+    const isCur=r.kind==="現施設";
+    tr.innerHTML=
+      `<td>${isCur?"現施設":`<select data-k="kind"><option ${r.kind==="他施設"?"selected":""}>他施設</option><option>現施設</option></select>`}</td>`+
+      `<td><input type="text" data-k="facility" value="${esc(r.facility)}"></td>`+
+      `<td><input type="date" data-k="start" value="${esc(r.start)}" ${isCur?"disabled":""}></td>`+
+      `<td>${isCur?"（基準日）":`<input type="date" data-k="end" value="${esc(r.end)}">`}</td>`+
+      `<td><input type="text" data-k="job" value="${esc(r.job)}" style="width:90px;min-width:90px"></td>`+
+      `<td><input type="text" data-k="stated" value="${esc(r.stated)}" style="width:90px;min-width:90px"></td>`+
+      `<td><input type="checkbox" data-k="use" ${r.use?"checked":""}></td>`+
+      `<td><b>${ym(ev[i].m)}</b></td>`+
+      `<td class="warn">${ev[i].msgs.map(esc).join("<br>")}</td>`+
+      `<td>${isCur?"":`<button class="del" data-del="${i}">削除</button>`}</td>`;
+    tr.querySelectorAll("[data-k]").forEach(el=>{
+      el.onchange=()=>{ const k=el.dataset.k; r[k]= el.type==="checkbox"? el.checked : el.value; if(k==="start"||k==="end"||k==="stated") r.note=""; if(k==="kind" && r.kind==="現施設"){ $("hireDate").value=r.start; syncGenshisetsu(); return; } render(); };
+    });
+    const d=tr.querySelector("[data-del]"); if(d) d.onclick=()=>{ rows.splice(i,1); render(); };
+    tb.appendChild(tr);
+  });
+  const dup=ev.some(x=>x.msgs.includes("期間重複あり"));
+  $("result").innerHTML=
+    `<div class="box">ア 現施設<br><b>${Math.floor(a/12)}年 ${a%12}月</b></div>`+
+    `<div class="box">イ その他の施設<br><b>${Math.floor(b/12)}年 ${b%12}月</b></div>`+
+    `<div class="box total">合計（ア＋イ）<br><b>${Math.floor((a+b)/12)}年 ${(a+b)%12}月</b></div>`+
+    (dup?`<div class="warn" style="align-self:center">期間が重なっている行があります（両方数えています）</div>`:"");
+}
+
+$("addRow").onclick=()=>{ rows.splice(rows.findIndex(r=>r.kind==="現施設")>=0? rows.findIndex(r=>r.kind==="現施設"):rows.length,0,{kind:"他施設",facility:"",start:"",end:"",job:"",stated:"",use:true,note:""}); render(); };
+
+// ---------- 読み取り ----------
+const drop=$("drop"), fi=$("fileInput");
+drop.onclick=()=>fi.click();
+drop.ondragover=e=>{e.preventDefault(); drop.classList.add("over");};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault(); drop.classList.remove("over"); handleFiles(e.dataTransfer.files);};
+fi.onchange=()=>{ handleFiles(fi.files); fi.value=""; };
+
+function toBase64(file){ return new Promise((ok,ng)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=ng; r.readAsDataURL(file); }); }
+
+async function handleFiles(files){
+  for(const f of files){
+    $("status").textContent=`「${f.name}」を読み取り中…（10〜30秒ほどかかります）`;
+    try{
+      const data=await toBase64(f);
+      const isPdf=f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf");
+      const mediaType=isPdf?"application/pdf":(f.type||"image/jpeg");
+      const block=isPdf? {type:"document",source:{type:"base64",media_type:mediaType,data}} : {type:"image",source:{type:"base64",media_type:mediaType,data}};
+      const res=await fetch(PROXY_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:AI_MODEL,max_tokens:4000,system:AI_SYSTEM,messages:[{role:"user",content:[block,{type:"text",text:AI_PROMPT}]}]})});
+      const j=await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error((j.error&&j.error.message)||("通信エラー "+res.status));
+      const text=(j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("");
+      addFromResult(parseJsonText(text),f.name);
+      $("status").textContent=`「${f.name}」を読み取りました。内容を確認してください。`;
+    }catch(e){
+      $("status").innerHTML=`<span class="warn">「${esc(f.name)}」の読み取りに失敗：${esc(e.message)}</span>`;
+    }
+  }
+}
+
+function addFromResult(res,fname){
+  if(!res) return;
+  if(res.name && !$("staffName").value) $("staffName").value=res.name.replace(/[（(].*?[）)]/g,"").trim();
+  const curIdx=rows.findIndex(r=>r.kind==="現施設");
+  const add=[];
+  (res.documents||[]).forEach(doc=>{
+    (doc.periods||[]).forEach(p=>{
+      add.push({kind:"他施設",facility:p.facility||"",start:p.start||"",end:p.end||"",job:p.job||"",stated:p.stated_total||"",use:true,note:p.notes||""});
+    });
+  });
+  (res.warnings||[]).forEach(w=>{ if(w) add.length? add[add.length-1].note=(add[add.length-1].note? add[add.length-1].note+" / ":"")+w : null; });
+  rows.splice(curIdx>=0?curIdx:rows.length,0,...add);
+  rows.sort((x,y)=> (x.kind==="現施設")-(y.kind==="現施設") || String(x.start).localeCompare(String(y.start)));
+  render();
+}
+
+// ---------- 一覧 ----------
+$("addStaff").onclick=()=>{
+  const name=$("staffName").value.trim();
+  if(!name){ alert("職員名を入れてください"); return; }
+  if(!rows.length){ alert("期間がありません"); return; }
+  const {ev,a,b}=calc();
+  const warns=[...new Set(ev.flatMap(x=>x.msgs).filter(m=>/重複|未入力|開始＞終了|違う|自信/.test(m)).map(m=>m.replace(/（.*?）/,"")))];
+  const detail=rows.map((r,i)=>({...r, m:ev[i].m, msgs:ev[i].msgs.join(" / ")}));
+  const ex=staffList.findIndex(s=>s.name===name);
+  const item={name,a,i:b,warn:warns.join("、"),rows:detail};
+  if(ex>=0){ if(!confirm(name+" さんは一覧にあります。上書きしますか？")) return; staffList[ex]=item; } else staffList.push(item);
+  renderList();
+};
+$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("status").textContent=""; render(); };
+
+function renderList(){
+  const tb=$("listBody"); tb.innerHTML="";
+  staffList.forEach((s,k)=>{
+    const t=s.a+s.i, tr=document.createElement("tr");
+    tr.innerHTML=`<td>${k+1}</td><td>${esc(s.name)}</td><td>${Math.floor(s.a/12)}</td><td>${s.a%12}</td><td>${Math.floor(s.i/12)}</td><td>${s.i%12}</td><td><b>${Math.floor(t/12)}</b></td><td><b>${t%12}</b></td><td class="warn">${esc(s.warn)}</td><td><button class="del">削除</button></td>`;
+    tr.querySelector("button").onclick=()=>{ staffList.splice(k,1); renderList(); };
+    tb.appendChild(tr);
+  });
+}
+
+// ---------- Excel出力（MSゴシック 12pt） ----------
+$("exportXlsx").onclick=async()=>{
+  if(!staffList.length){ alert("一覧に職員がいません"); return; }
+  const FONT={name:"ＭＳ ゴシック",size:12}, B={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
+  const HEAD={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
+  const wb=new ExcelJS.Workbook();
+  const base=$("baseDate").value;
+  const s1=wb.addWorksheet("一覧（様式1転記用）");
+  s1.addRow(["経験年数 一覧（基準日 "+base+"）"]);
+  s1.addRow(["ア＝現施設（R・T列）、イ＝その他の施設（V・X列）"]);
+  s1.addRow([]);
+  s1.addRow(["No","氏名","ア 年","ア 月","イ 年","イ 月","合計 年","合計 月","注意"]);
+  staffList.forEach((s,k)=>{ const t=s.a+s.i; s1.addRow([k+1,s.name,Math.floor(s.a/12),s.a%12,Math.floor(s.i/12),s.i%12,Math.floor(t/12),t%12,s.warn]); });
+  [6,18,8,8,8,8,9,9,40].forEach((w,i)=>s1.getColumn(i+1).width=w);
+  const s2=wb.addWorksheet("明細");
+  s2.addRow(["氏名","区分","施設名","開始日","終了日","職種","証明書の記載合計","合算対象","経験年月","月数","確認"]);
+  staffList.forEach(s=>s.rows.forEach(r=>s2.addRow([s.name,r.kind,r.facility,r.start,r.kind==="現施設"?"（基準日 "+base+"）":r.end,r.job,r.stated,r.use?"○":"×",ym(r.m),r.m,r.msgs])));
+  [16,8,32,12,20,10,14,8,10,6,50].forEach((w,i)=>s2.getColumn(i+1).width=w);
+  [s1,s2].forEach(ws=>ws.eachRow((row,rn)=>row.eachCell({includeEmpty:false},c=>{
+    c.font={...FONT}; c.alignment={vertical:"middle",wrapText:true};
+    const hr= ws===s1? 4:1;
+    if(rn>=hr){ c.border=B; }
+    if(rn===hr){ c.fill=HEAD; c.font={...FONT,bold:true}; c.alignment={horizontal:"center",vertical:"middle",wrapText:true}; }
+  })));
+  s1.getCell("A1").font={...FONT,size:14,bold:true};
+  const buf=await wb.xlsx.writeBuffer();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="経験年数_"+base+".xlsx"; a.click();
+};
+
+render();
+</script>
+</body>
+</html>
