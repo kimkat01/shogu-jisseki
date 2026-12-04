@@ -32,6 +32,12 @@
   input.dt { width:150px; }
   td input.dt { width:120px; min-width:120px; }
   td.warn { min-width:200px; }
+  #tbody td { vertical-align:top; padding-top:8px; }
+  #tbody td input[type=text], #tbody td select { height:32px; }
+  #tbody td.vt { padding-top:14px; }
+  #tbody td.cb { padding-top:15px; }
+  #tbody td .del { margin-top:3px; }
+  #tbody .dthint { text-align:center; }
   input.dt.bad { border-color:var(--red); background:#fff0f0; }
   .dthint { display:block; font-size:12px; color:#555; min-height:16px; }
   .warn { color:var(--red); font-weight:bold; font-size:13px; text-align:left; }
@@ -296,15 +302,15 @@ function render(){
     if(r.kind==="現施設") tr.className="row-genshisetsu";
     const isCur=r.kind==="現施設";
     tr.innerHTML=
-      `<td>${isCur?"現施設":`<select data-k="kind"><option ${r.kind==="他施設"?"selected":""}>他施設</option><option>現施設</option></select>`}</td>`+
+      `<td class="${isCur?"vt":""}">${isCur?"現施設":`<select data-k="kind"><option ${r.kind==="他施設"?"selected":""}>他施設</option><option>現施設</option></select>`}</td>`+
       `<td><input type="text" data-k="facility" value="${esc(r.facility)}"></td>`+
       `<td><input type="text" class="dt" data-k="start" value="${esc(r.start.startsWith("?")?r.start.slice(1):showD(r.start))}" ${isCur?"disabled":""}><span class="dthint">${r.start.startsWith("?")?"日付が読めません":warekiLabel(r.start)}</span></td>`+
-      `<td>${isCur?"（基準日）":`<input type="text" class="dt" data-k="end" value="${esc(r.end.startsWith("?")?r.end.slice(1):showD(r.end))}"><span class="dthint">${r.end.startsWith("?")?"日付が読めません":warekiLabel(r.end)}</span>`}</td>`+
+      `<td class="${isCur?"vt":""}">${isCur?"（基準日）":`<input type="text" class="dt" data-k="end" value="${esc(r.end.startsWith("?")?r.end.slice(1):showD(r.end))}"><span class="dthint">${r.end.startsWith("?")?"日付が読めません":warekiLabel(r.end)}</span>`}</td>`+
       `<td><input type="text" data-k="job" value="${esc(r.job)}" style="width:90px;min-width:90px"></td>`+
       `<td><input type="text" data-k="stated" value="${esc(r.stated)}" style="width:90px;min-width:90px"></td>`+
-      `<td><input type="checkbox" data-k="use" ${r.use?"checked":""}></td>`+
-      `<td><b>${ym(ev[i].m)}</b></td>`+
-      `<td class="warn">${ev[i].msgs.map(esc).join("<br>")}</td>`+
+      `<td class="cb"><input type="checkbox" data-k="use" ${r.use?"checked":""}></td>`+
+      `<td class="vt"><b>${ym(ev[i].m)}</b></td>`+
+      `<td class="warn vt">${ev[i].msgs.map(esc).join("<br>")}</td>`+
       `<td>${isCur?"":`<button class="del" data-del="${i}">削除</button>`}</td>`;
     tr.querySelectorAll("input.dt").forEach(el=>{ if(el.nextElementSibling && el.nextElementSibling.textContent==="日付が読めません") el.classList.add("bad"); });
     tr.querySelectorAll("[data-k]").forEach(el=>{
