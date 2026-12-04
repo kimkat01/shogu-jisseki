@@ -16,7 +16,7 @@
   section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
   h2 { font-size:17px; margin:0 0 12px; color:var(--blue); }
   label { display:inline-block; margin:4px 12px 4px 0; }
-  input[type=text], input[type=date], input[type=password], input[type=url] { font-size:15px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
+  input[type=text], input[type=date], input[type=password], input[type=url], select { font-size:15px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
   button { font-size:15px; padding:8px 14px; border-radius:6px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
   button.sub { background:#fff; color:var(--blue); }
   button.del { background:#fff; color:var(--red); border-color:var(--red); padding:4px 8px; font-size:13px; }
@@ -52,6 +52,9 @@
   <h2>① 設定</h2>
   <label>基準日（当年度4月1日）<br><input type="date" id="baseDate"></label>
   <label>現施設名<br><input type="text" id="curName" value="ふれあいしおどめ保育園" style="width:240px"></label>
+  <label>定員<br><input type="text" id="teiin" value="90" style="width:70px"></label>
+  <label>地域区分<br><input type="text" id="chiiki" value="15/100" style="width:90px"></label>
+  <label>開設年月日<br><input type="date" id="kaisetsu" value="2020-10-01"></label>
 </section>
 
 <section id="staff">
@@ -59,6 +62,11 @@
   <div class="flex">
     <label>職員名<br><input type="text" id="staffName" style="width:220px" placeholder="証明書から自動で入ります"></label>
     <label>現施設の入職日<br><input type="date" id="hireDate"></label>
+    <label>職種<br><select id="jobType">
+      <option>園長・施設長</option><option>副園長・教頭</option><option>保育教諭</option><option>教諭</option><option selected>保育士</option><option>保育補助者</option><option>子育て支援員</option><option>栄養士</option><option>調理員</option><option>保健師・看護師</option><option>事務職員</option><option>家庭的保育者</option><option>家庭的保育補助者</option><option>その他の職員</option>
+    </select></label>
+    <label>その職種の資格取得年月日<br><input type="date" id="qualDate"></label>
+    <label>新規採用又は同一法人施設からの異動<br><select id="newType"><option value="">（なし）</option><option>新規採用</option><option>法人内異動</option></select></label>
   </div>
   <div class="drop" id="drop" style="margin-top:10px">
     ここに前歴証明書（PDF・JPG・PNG）をドラッグ、またはクリックして選ぶ（複数可）
@@ -90,8 +98,9 @@
   <h2>④ 職員一覧（【様式1】転記用）</h2>
   <table>
     <thead>
-      <tr><th rowspan="2">No</th><th rowspan="2">氏名</th><th colspan="2">ア 現施設</th><th colspan="2">イ その他の施設</th><th colspan="2">合計</th><th rowspan="2">注意</th><th rowspan="2"></th></tr>
-      <tr><th>年</th><th>月</th><th>年</th><th>月</th><th>年</th><th>月</th></tr>
+      <tr><th rowspan="3">No</th><th rowspan="3">氏名</th><th rowspan="3">職種</th><th colspan="4">経験年月数※1</th><th colspan="2" rowspan="2">合計<br>（ア＋イ）</th><th colspan="3" rowspan="2">その職種の<br>資格取得年月日</th><th rowspan="3">新規採用又は<br>同一法人施設<br>からの異動</th><th rowspan="3">注意</th><th rowspan="3"></th></tr>
+      <tr><th colspan="2">ア 現に勤務する施設・<br>事業所の勤続年数</th><th colspan="2">イ その他の施設・<br>事業所の通算勤続年数</th></tr>
+      <tr><th>年</th><th>月</th><th>年</th><th>月</th><th>年</th><th>月</th><th>年</th><th>月</th><th>日</th></tr>
     </thead>
     <tbody id="listBody"></tbody>
   </table>
@@ -126,6 +135,7 @@ function monthsBetween(s,e){
   if(addMonths(s,n)<=e) n++;
   return n;
 }
+function wareki(ds){ const d=parseD(ds); if(!d) return null; let e,y; const t=d.getTime(); if(t>=new Date(2019,4,1).getTime()){e='R';y=d.getFullYear()-2018;} else if(t>=new Date(1989,0,8).getTime()){e='H';y=d.getFullYear()-1988;} else {e='S';y=d.getFullYear()-1925;} return {y:e+y,m:d.getMonth()+1,d:d.getDate()}; }
 function ym(m){ return Math.floor(m/12)+"年"+(m%12)+"月"; }
 function parseStated(t){ if(!t) return null; const m=/(\d+)\s*年\s*(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(m) return +m[1]*12+ +m[2]; const y=/(\d+)\s*年/.exec(t); const mo=/(\d+)\s*(?:か|ヶ|ヵ|カ)?\s*月/.exec(t); if(y&&!mo) return +y[1]*12; if(mo&&!y) return +mo[1]; return null; }
 
@@ -312,17 +322,18 @@ $("addStaff").onclick=()=>{
   const warns=[...new Set(ev.flatMap(x=>x.msgs).filter(m=>/重複|未入力|開始＞終了|違う|自信/.test(m)).map(m=>m.replace(/（.*?）/,"")))];
   const detail=rows.map((r,i)=>({...r, m:ev[i].m, msgs:ev[i].msgs.join(" / ")}));
   const ex=staffList.findIndex(s=>s.name===name);
-  const item={name,a,i:b,warn:warns.join("、"),rows:detail};
+  const item={name,a,i:b,warn:warns.join("、"),rows:detail,job:$("jobType").value,qual:$("qualDate").value,newType:$("newType").value};
   if(ex>=0){ if(!confirm(name+" さんは一覧にあります。上書きしますか？")) return; staffList[ex]=item; } else staffList.push(item);
   renderList();
 };
-$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("status").textContent=""; render(); };
+$("clearStaff").onclick=()=>{ if(rows.length && !confirm("入力中の内容を消して次の職員に進みますか？")) return; rows=[]; $("staffName").value=""; $("hireDate").value=""; $("qualDate").value=""; $("newType").value=""; $("jobType").value="保育士"; $("status").textContent=""; render(); };
 
 function renderList(){
   const tb=$("listBody"); tb.innerHTML="";
   staffList.forEach((s,k)=>{
     const t=s.a+s.i, tr=document.createElement("tr");
-    tr.innerHTML=`<td>${k+1}</td><td>${esc(s.name)}</td><td>${Math.floor(s.a/12)}</td><td>${s.a%12}</td><td>${Math.floor(s.i/12)}</td><td>${s.i%12}</td><td><b>${Math.floor(t/12)}</b></td><td><b>${t%12}</b></td><td class="warn">${esc(s.warn)}</td><td><button class="del">削除</button></td>`;
+    const ay=Math.floor(s.a/12), am=s.a%12, iy=Math.floor(s.i/12), im=s.i%12, q=wareki(s.qual);
+    tr.innerHTML=`<td>${k+1}</td><td>${esc(s.name)}</td><td>${esc(s.job)}</td><td>${ay}</td><td>${am}</td><td>${iy}</td><td>${im}</td><td><b>${ay+iy}</b></td><td><b>${am+im}</b></td><td>${q?q.y:""}</td><td>${q?q.m:""}</td><td>${q?q.d:""}</td><td>${esc(s.newType)}</td><td class="warn">${esc(s.warn)}</td><td><button class="del">削除</button></td>`;
     tr.querySelector("button").onclick=()=>{ staffList.splice(k,1); renderList(); };
     tb.appendChild(tr);
   });
@@ -335,24 +346,52 @@ $("exportXlsx").onclick=async()=>{
   const HEAD={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
   const wb=new ExcelJS.Workbook();
   const base=$("baseDate").value;
-  const s1=wb.addWorksheet("一覧（様式1転記用）");
-  s1.addRow(["経験年数 一覧（基準日 "+base+"）"]);
-  s1.addRow(["ア＝現施設（R・T列）、イ＝その他の施設（V・X列）"]);
-  s1.addRow([]);
-  s1.addRow(["No","氏名","ア 年","ア 月","イ 年","イ 月","合計 年","合計 月","注意"]);
-  staffList.forEach((s,k)=>{ const t=s.a+s.i; s1.addRow([k+1,s.name,Math.floor(s.a/12),s.a%12,Math.floor(s.i/12),s.i%12,Math.floor(t/12),t%12,s.warn]); });
-  [6,18,8,8,8,8,9,9,40].forEach((w,i)=>s1.getColumn(i+1).width=w);
+  const s1=wb.addWorksheet("様式1転記用");
+  const bw=wareki(base), kw=wareki($("kaisetsu").value);
+  const YEL={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFFF99"}}, BLU={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7DEE8"}}, GRN={type:"pattern",pattern:"solid",fgColor:{argb:"FF99FF99"}};
+  s1.getCell("A1").value="（２）職員１人当たりの平均経験年数の算定";
+  s1.getCell("A2").value="基準日："+(bw? bw.y+"."+bw.m+"."+bw.d : base)+"　現施設："+$("curName").value+"　※色の付いた欄を【様式1】の同じ欄へ転記（合計は様式1では自動計算）";
+  // 定員・地域区分・開設年月日の行
+  const TOP=[["A3:B3","定　　員",null],["C3:C3",$("teiin").value,GRN],["D3:G3","地　域　区　分",null],["H3:I3",$("chiiki").value,GRN],["J3:L3","開設年月日",null],["M3:N3",kw? kw.y.replace(/^R/,"令和").replace(/^H/,"平成").replace(/^S/,"昭和")+"年"+kw.m+"月"+kw.d+"日":"",YEL]];
+  TOP.forEach(([r,v,f])=>{ if(r.split(":")[0]!==r.split(":")[1]) s1.mergeCells(r); const c=s1.getCell(r.split(":")[0]); c.value=isNaN(+v)||v===""? v : +v; if(f) c.fill=f; });
+  const H=[["A4:A6","No"],["B4:B6","氏　　名"],["C4:C6","職種"],["D4:G4","経験年月数※1"],["D5:E5","ア　現に勤務する施設・事業所の勤続年数"],["F5:G5","イ　その他の施設・事業所の通算勤続年数"],["H4:I5","合計\n（ア＋イ）"],["J4:L5","その職種の\n資格取得年月日"],["M4:M6","新規採用又は同一法人施設からの異動"],["N4:N6","注意（転記不要）"]];
+  H.forEach(([r,v])=>{ s1.mergeCells(r); s1.getCell(r.split(":")[0]).value=v; });
+  ["年","月","年","月","年","月","年","月","日"].forEach((v,i)=>s1.getCell(6,4+i).value=v);
+  const R0X=7;
+  staffList.forEach((s,k)=>{
+    const r=R0X+k, q=wareki(s.qual);
+    const vals=[k+1,s.name,s.job,Math.floor(s.a/12),s.a%12,Math.floor(s.i/12),s.i%12,null,null,q?q.y:"",q?q.m:"",q?q.d:"",s.newType,s.warn];
+    vals.forEach((v,i)=>{ if(v!==null) s1.getCell(r,i+1).value=v; });
+    s1.getCell(r,8).value={formula:`IF(B${r}="","",D${r}+F${r})`};
+    s1.getCell(r,9).value={formula:`IF(B${r}="","",E${r}+G${r})`};
+  });
+  [6,18,16,8,8,8,8,8,8,7,6,6,18,34].forEach((w,i)=>s1.getColumn(i+1).width=w);
+  s1.pageSetup={orientation:"landscape",paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  s1.getRow(5).height=64;
+  const last=R0X-1+staffList.length;
+  for(let r=3;r<=last;r++) for(let c=1;c<=14;c++){
+    const cell=s1.getCell(r,c);
+    cell.font={...FONT}; cell.border=B;
+    cell.alignment={horizontal:(r>=R0X&&c===14)?"left":"center",vertical:"middle",wrapText:true};
+    if(r>=R0X){
+      if(c===2||[4,5,6,7,10,11,12].includes(c)) cell.fill=YEL;
+      else if(c===3||c===13) cell.fill=BLU;
+      else if(c===8||c===9) cell.fill=GRN;
+    }
+  }
+  s1.getCell("A2").font={...FONT};
   const s2=wb.addWorksheet("明細");
   s2.addRow(["氏名","区分","施設名","開始日","終了日","職種","証明書の記載合計","合算対象","経験年月","月数","確認"]);
   staffList.forEach(s=>s.rows.forEach(r=>s2.addRow([s.name,r.kind,r.facility,r.start,r.kind==="現施設"?"（基準日 "+base+"）":r.end,r.job,r.stated,r.use?"○":"×",ym(r.m),r.m,r.msgs])));
   [16,8,32,12,20,10,14,8,10,6,50].forEach((w,i)=>s2.getColumn(i+1).width=w);
-  [s1,s2].forEach(ws=>ws.eachRow((row,rn)=>row.eachCell({includeEmpty:false},c=>{
+  [s2].forEach(ws=>ws.eachRow((row,rn)=>row.eachCell({includeEmpty:false},c=>{
     c.font={...FONT}; c.alignment={vertical:"middle",wrapText:true};
-    const hr= ws===s1? 4:1;
+    const hr=1;
     if(rn>=hr){ c.border=B; }
     if(rn===hr){ c.fill=HEAD; c.font={...FONT,bold:true}; c.alignment={horizontal:"center",vertical:"middle",wrapText:true}; }
   })));
-  s1.getCell("A1").font={...FONT,size:14,bold:true};
+  s1.getCell("A1").font={...FONT,size:14};
+  s2.getColumn(1).width=16;
   const buf=await wb.xlsx.writeBuffer();
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
